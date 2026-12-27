@@ -1,0 +1,43 @@
+# Puts a backup into a NEW, EMPTY Supabase project. Only by hand. It refuses a
+# project where people already are.
+name: Restore
+
+on:
+  workflow_dispatch:
+    inputs:
+      day:
+        description: "Which day, like 2026-12-25. Empty means the newest"
+        required: false
+      address:
+        description: "The address of the new, empty project, https://….supabase.co"
+        required: true
+      database:
+        description: "Its line from Connect, Session pooler, as it stands there, without your password"
+        required: true
+
+permissions:
+  contents: write
+concurrency:
+  group: backup
+
+jobs:
+  restore:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - name: Get the tool that talks to a Postgres 17
+        run: |
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y > /dev/null
+          sudo apt-get install -y -qq postgresql-client-17 > /dev/null
+          echo "/usr/lib/postgresql/17/bin" >> "$GITHUB_PATH"
+      - name: Put it back
+        run: node scripts/restore.mjs
+        env:
+          DAY: ${{ inputs.day }}
+          RESTORE_URL: ${{ inputs.address }}
+          RESTORE_DB_URL: ${{ inputs.database }}
+          RESTORE_DB_PASSWORD: ${{ secrets.RESTORE_DB_PASSWORD }}
+          RESTORE_SECRET_KEY: ${{ secrets.RESTORE_SECRET_KEY }}
+          BACKUP_PASSWORD: ${{ secrets.BACKUP_PASSWORD }}
+          GITHUB_TOKEN: ${{ github.token }}

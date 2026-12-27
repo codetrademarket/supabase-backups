@@ -1,0 +1,42 @@
+# Every day: a locked copy of the database and the files, kept in this repository
+# under Releases, "Backups".
+#
+# GitHub starts what is on a timer when it has room: often hours late, and some of
+# it never. So there are four tries a day. The first one that gets through makes
+# the copy, the others find it there and only pick up new files.
+name: Backup
+
+on:
+  schedule:
+    - cron: "40 2,8,14,20 * * *"
+  workflow_dispatch: # the button "Run workflow"
+
+permissions:
+  contents: write
+concurrency:
+  group: backup
+
+jobs:
+  backup:
+    # nothing happens until the variable BACKUPS says yes, so nobody gets mails about missing keys
+    if: vars.BACKUPS == 'yes' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - name: Get the tool that copies a Postgres 17
+        run: |
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y > /dev/null
+          sudo apt-get install -y -qq postgresql-client-17 > /dev/null
+          echo "/usr/lib/postgresql/17/bin" >> "$GITHUB_PATH"
+      - name: Copy, lock, put away
+        run: node scripts/backup.mjs
+        env:
+          SUPABASE_DB_URL: ${{ vars.SUPABASE_DB_URL }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+          SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+          BACKUP_PASSWORD: ${{ secrets.BACKUP_PASSWORD }}
+          BUCKETS: ${{ vars.BUCKETS }}
+          BACKUP_NOW: ${{ github.event_name == 'workflow_dispatch' && 'yes' || '' }}
+          GITHUB_TOKEN: ${{ github.token }}
